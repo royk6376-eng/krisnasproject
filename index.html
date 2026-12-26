@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Krishna's Projects</title>
+<meta name="description" content="Projects by Hexadoxolol (royk6376-eng) — OmniChat, SyncBeat and more, all free and open on GitHub." />
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh; color: #e9ecf5;
+    background: radial-gradient(1200px 600px at 15% -10%, #2a2352 0%, transparent 55%),
+                radial-gradient(900px 500px at 100% 0%, #0f3b46 0%, transparent 50%),
+                #0a0c14;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 64px 20px 40px;
+  }
+  header { text-align: center; max-width: 720px; }
+  .badge { display: inline-block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase;
+    color: #9fd7ff; border: 1px solid #2b4a63; background: #10202b; padding: 6px 12px; border-radius: 999px; margin-bottom: 18px; }
+  h1 { font-size: clamp(34px, 7vw, 56px); line-height: 1.05; letter-spacing: -.02em; }
+  h1 span { background: linear-gradient(90deg, #7ee7c7, #7aa7ff, #d08bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { margin-top: 16px; color: #a7b0c0; font-size: 17px; line-height: 1.6; }
+  .links { margin-top: 22px; display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+  .btn { text-decoration: none; color: #0a0c14; background: #e9ecf5; font-weight: 600; padding: 10px 18px; border-radius: 10px; font-size: 14px; }
+  .btn.ghost { background: transparent; color: #e9ecf5; border: 1px solid #2c3345; }
+  main { width: 100%; max-width: 980px; margin-top: 56px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card {
+    display: flex; flex-direction: column; gap: 10px; padding: 24px; border-radius: 18px;
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09);
+    backdrop-filter: blur(8px); text-decoration: none; color: inherit;
+    transition: transform .15s ease, border-color .15s ease, background .15s ease;
+  }
+  .card:hover { transform: translateY(-3px); border-color: rgba(126,231,199,.45); background: rgba(255,255,255,.07); }
+  .icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 20px; background: #16202e; }
+  .card h2 { font-size: 19px; }
+  .card p { color: #a7b0c0; font-size: 14px; line-height: 1.55; flex: 1; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tags span { font-size: 11px; color: #b9c6e0; background: #131b2a; border: 1px solid #22304a; padding: 3px 8px; border-radius: 999px; }
+  .go { font-size: 13px; color: #7ee7c7; font-weight: 600; }
+  footer { margin-top: 56px; color: #6f7a90; font-size: 13px; text-align: center; line-height: 1.7; }
+  a.inline { color: #9fd7ff; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="badge">royk6376-eng · Hexadoxolol</div>
+    <h1>Krishna's <span>Projects</span></h1>
+    <p>Free, open, browser-first software. Small tools, real sync, zero servers where possible — built and hosted for free on GitHub Pages, Vercel and Render.</p>
+    <div class="links">
+      <a class="btn" href="https://github.com/royk6376-eng" target="_blank" rel="noopener">GitHub profile</a>
+      <a class="btn ghost" href="https://royk6376-eng.github.io/omnichat/" target="_blank" rel="noopener">Try OmniChat</a>
+    </div>
+  </header>
+
+  <main>
+    <a class="card" href="https://royk6376-eng.github.io/omnichat/" target="_blank" rel="noopener">
+      <div class="icon">💬</div>
+      <h2>OmniChat</h2>
+      <p>A portable, privacy-first ChatGPT-style web app that runs entirely in your browser with your own API key. Keys never leave your device.</p>
+      <div class="tags"><span>HTML</span><span>CSS</span><span>JS</span><span>BYOK</span></div>
+      <span class="go">Open app →</span>
+    </a>
+
+    <a class="card" href="https://krishnasproject.vercel.app/" target="_blank" rel="noopener">
+      <div class="icon">🎧</div>
+      <h2>SyncBeat</h2>
+      <p>Real-time, multi-device synchronized audio player with NTP-style clock sync and Web Audio API. Play the same track on every device at once.</p>
+      <div class="tags"><span>Next.js</span><span>TypeScript</span><span>WebSockets</span></div>
+      <span class="go">Open app →</span>
+    </a>
+
+    <a class="card" href="https://github.com/royk6376-eng/jarvis" target="_blank" rel="noopener">
+      <div class="icon">🤖</div>
+      <h2>Jarvis</h2>
+      <p>A tiny Termux voice assistant in Python: talks, listens, opens YouTube, toggles the torch, reads battery and chats with Gemini.</p>
+      <div class="tags"><span>Python</span><span>Termux</span><span>Gemini</span></div>
+      <span class="go">View source →</span>
+    </a>
+
+    <a class="card" href="https://github.com/royk6376-eng/justforfunwhenyoudonthaveDJ." target="_blank" rel="noopener">
+      <div class="icon">📦</div>
+      <h2>SyncBeat source</h2>
+      <p>The full open-source repository behind SyncBeat — Next.js, TypeScript, Tailwind CSS and the WebSocket sync server.</p>
+      <div class="tags"><span>Open source</span><span>MIT</span></div>
+      <span class="go">View source →</span>
+    </a>
+
+    <a class="card" href="https://github.com/royk6376-eng" target="_blank" rel="noopener">
+      <div class="icon">🧪</div>
+      <h2>More on GitHub</h2>
+      <p>Everything else — experiments, forks and tools — lives on the GitHub profile. All public and free to use.</p>
+      <div class="tags"><span>colab-mcp</span><span>my-lab</span></div>
+      <span class="go">Browse repos →</span>
+    </a>
+  </main>
+
+  <footer>
+    Hosted for free on <a class="inline" href="https://pages.github.com" target="_blank" rel="noopener">GitHub Pages</a> · code on <a class="inline" href="https://github.com/royk6376-eng/krisnasproject" target="_blank" rel="noopener">GitHub</a>
+  </footer>
+</body>
+</html>
