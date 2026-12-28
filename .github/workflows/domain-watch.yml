@@ -1,0 +1,26 @@
+name: Domain watch
+
+# Runs in the cloud so pending free-subdomain approvals still get wired up
+# even when the phone is off or offline.
+on:
+  schedule:
+    - cron: "*/20 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: domain-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check pending free domains and attach approved ones to Pages
+        env:
+          GH_TOKEN: ${{ secrets.DOMAIN_BOT_TOKEN }}
+        run: bash .github/scripts/domain-watch.sh
