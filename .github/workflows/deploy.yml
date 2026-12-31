@@ -9,9 +9,10 @@ name: Deploy BengalAssist to GitHub Pages
 #   NEXT_PUBLIC_ADMIN_EMAILS
 # Without the Supabase variables the site builds in demo mode.
 
+# Manual only: krisnasproject.omnexlab.site serves the legacy hub (index.html)
+# from krisnas-omnexlab Pages. Run this only if BengalAssist is moved to its
+# own repo/domain with Pages set to GitHub Actions.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:

@@ -82,4 +82,4 @@ finalize foong    Pokymon/foo.ng              428 krisnasproject.foo.ng        k
 finalize ownsit   domainsproject/register     283 krisnasproject.owns.it.com   krisnas-owns-it-com
 finalize isaceo   HisokaLabs/open-subdomains  55  krisnasproject.is-a.ceo      krisnas-is-a-ceo
 finalize creepers creepersbs/register         191 krisnasproject.creepers.sbs  krisnas-creepers-sbs
-finalize omnexlab intuinode/omnexlab-registry 4   krisnasproject.omnexlab.site krisnasproject
+finalize omnexlab intuinode/omnexlab-registry 4   krisnasproject.omnexlab.site krisnas-omnexlab
