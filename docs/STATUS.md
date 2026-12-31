@@ -23,11 +23,20 @@ without the owner's phone. Live automated status is kept in the GitHub issue
       pending-domain status, blocker report, status issue + artifact.
 - [x] Supabase schema (`supabase/schema.sql`) and `ai` Edge Function source
       (`supabase/functions/ai/index.ts`) committed, ready to apply.
-- [x] Headless-browser E2E run against production covered: language switch and
-      persistence, 21 module routes, 404 page, demo login, signup, signin, sign out,
-      bookmarks, Proofly request + admin approve + verified badge + notification,
+- [x] Headless-browser E2E run against production: **29/29 steps pass** — language
+      switch and persistence, 21 module routes, 404 page, demo login, signup, signin,
+      sign out, bookmarks, Proofly request + admin approve + verified badge +
+      notification, generic board post/search/status/contact/delete (two users),
       NeedRadar post/vote/delete, LineFree queue/token/serve, Assistant helper
-      fallback, search, admin dashboard, mobile layout (no horizontal overflow).
+      fallback, search, admin dashboard, mobile layout (no horizontal overflow),
+      portrait placeholder fallback; 0 page errors.
+- [x] Fixed after E2E: board status toggle now uses each board's own done/open
+      labels (`Closed`/`Listed` on AcheNaki) instead of always writing `resolved`;
+      founder portrait placeholder is decided at build time so the static HTML
+      never shows a broken image before hydration.
+- [x] Cloud Runner live: status issue
+      [#1](https://github.com/royk6376-eng/krisnasproject/issues/1) updated by
+      workflow runs; phone-free resume state for future cloud/agent runs.
 
 ## Waiting on owner (external, cannot be done automatically)
 
