@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://krisnasproject.omnexlab.site/sitemap.xml

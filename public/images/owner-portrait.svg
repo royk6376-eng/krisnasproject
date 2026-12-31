@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 720" role="img" aria-label="Founder portrait placeholder">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101626"/>
+      <stop offset="0.55" stop-color="#141D30"/>
+      <stop offset="1" stop-color="#1c1740"/>
+    </linearGradient>
+    <linearGradient id="figure" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8B5CF6"/>
+      <stop offset="0.55" stop-color="#4F8CFF"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#4F8CFF" stop-opacity="0.42"/>
+      <stop offset="0.6" stop-color="#8B5CF6" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#080B14" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.4" fill="#ffffff" opacity="0.07"/>
+    </pattern>
+  </defs>
+
+  <rect width="600" height="720" fill="url(#bg)"/>
+  <rect width="600" height="720" fill="url(#dots)"/>
+  <circle cx="300" cy="300" r="330" fill="url(#glow)"/>
+
+  <circle cx="300" cy="292" r="188" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+  <circle cx="300" cy="292" r="224" fill="none" stroke="#22D3EE" stroke-opacity="0.18" stroke-width="2" stroke-dasharray="6 14"/>
+
+  <!-- simple abstract figure (not a real person) -->
+  <circle cx="300" cy="252" r="92" fill="url(#figure)" opacity="0.95"/>
+  <path d="M112 720 C118 548 196 452 300 452 C404 452 482 548 488 720 Z" fill="url(#figure)" opacity="0.95"/>
+  <path d="M212 452 C236 486 264 506 300 506 C336 506 364 486 388 452 C358 478 330 490 300 490 C270 490 242 478 212 452 Z" fill="#080B14" opacity="0.35"/>
+
+  <!-- subtle highlight -->
+  <path d="M300 160 A92 92 0 0 1 392 252" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="6" stroke-linecap="round"/>
+
+  <g transform="translate(300 52)">
+    <rect x="-170" y="-24" width="340" height="48" rx="24" fill="#080B14" fill-opacity="0.6" stroke="#ffffff" stroke-opacity="0.14"/>
+    <text x="0" y="6" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="18" font-weight="600" fill="#F8FAFC">
+      Portrait placeholder
+    </text>
+  </g>
+  <text x="300" y="676" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="17" fill="#94A3B8">
+    Add public/images/owner-portrait.png
+  </text>
+</svg>
