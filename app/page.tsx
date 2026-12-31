@@ -110,7 +110,12 @@ function SectionHead({ eyebrow, title, sub, center = false }: { eyebrow?: string
 
 function FounderPortrait() {
   const [failed, setFailed] = useState(false);
-  const src = failed ? assetUrl("images/owner-portrait.svg") : assetUrl("images/owner-portrait.png");
+  // The build decides whether public/images/owner-portrait.png exists, so the
+  // placeholder is baked into the static HTML (no reliance on an error event
+  // firing after hydration). If the real file is added later, the next build
+  // picks it up; a runtime load error still falls back to the placeholder.
+  const useReal = process.env.NEXT_PUBLIC_HAS_OWNER_PORTRAIT === "1" && !failed;
+  const src = assetUrl(useReal ? "images/owner-portrait.png" : "images/owner-portrait.svg");
   return (
     <div className="relative mx-auto w-full max-w-[300px]">
       <div className="absolute -inset-4 rounded-[2rem] bg-gradient-to-br from-brand/30 via-violet/20 to-cyan/20 blur-2xl" />
