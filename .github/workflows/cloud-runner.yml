@@ -1,0 +1,58 @@
+name: Cloud runner
+
+# Runs entirely in GitHub's cloud so KrisnasProject checks and follow-ups keep
+# going even when the owner's phone / Termux is offline.
+#  - verifies the live BengalAssist site and all 21 module routes
+#  - converges Pages settings for krisnasproject.omnexlab.site (cname, HTTPS)
+#  - reports pending free-subdomain registrations and owner-gated blockers
+#  - saves the latest state to the "Cloud Runner — KrisnasProject status" issue
+#    (label: cloud-runner), the job summary and an artifact, so any later
+#    Cloud Run can resume from the saved state.
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/cloud-runner.yml"
+      - ".github/scripts/cloud-runner.mjs"
+      - "docs/STATUS.md"
+
+permissions:
+  contents: read
+  pages: write
+  issues: write
+  actions: write
+
+concurrency:
+  group: cloud-runner
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Cloud Runner checks
+        env:
+          GH_TOKEN: ${{ secrets.DOMAIN_BOT_TOKEN || github.token }}
+        run: node .github/scripts/cloud-runner.mjs
+
+      - name: Upload status record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-runner-status
+          path: cloud-runner-status.json
+          retention-days: 90
+          if-no-files-found: ignore
