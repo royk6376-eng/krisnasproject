@@ -2,25 +2,31 @@
 // Cloud Runner — runs on GitHub Actions so project checks and follow-ups keep
 // working even when the owner's phone / Termux is offline.
 //
+// The live site krisnasproject.omnexlab.site is the original "Krishna's
+// Projects" hub (legacy Pages from krisnas-omnexlab). BengalAssist code is
+// preserved in this repo but is NOT auto-deployed over the hub.
+//
 // What it does each run (idempotent, safe to repeat):
-//   1. Verifies the live BengalAssist site: pages, 21 module routes, assets,
-//      manifest, service worker, 404 handling.
-//   2. Converges GitHub Pages settings for the custom domain (cname, HTTPS
-//      enforcement once GitHub has issued the certificate).
+//   1. Verifies the hub on the custom domain and on GitHub Pages project URLs.
+//   2. Guards the restored Pages layout: krisnasproject = legacy hub with no
+//      custom domain, krisnas-omnexlab = legacy hub holding the custom domain.
 //   3. Reports the status of pending free-subdomain registrations (the
 //      Domain watch workflow finalizes them when upstream merges + DNS land).
-//   4. Reports owner-gated blockers (Supabase repo variables, founder portrait).
+//   4. Reports owner-gated blockers for the preserved BengalAssist code.
 //   5. Saves the result to a GitHub issue labelled "cloud-runner", the job
 //      summary, and an artifact, so the next Cloud Run resumes from this state.
 //
-// Exit code is non-zero only when the live site check fails.
+// Exit code is non-zero only when the live hub check fails.
 
 import fs from "node:fs";
 
 const OWNER = "royk6376-eng";
 const REPO = "krisnasproject";
+const DOMAIN_REPO = "krisnas-omnexlab";
 const DOMAIN = "krisnasproject.omnexlab.site";
 const SITE = `https://${DOMAIN}`;
+const PROJECT_URL = `https://${OWNER}.github.io/${REPO}/`;
+const DOMAIN_REPO_URL = `https://${OWNER}.github.io/${DOMAIN_REPO}/`;
 const TOKEN = process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "";
 const API = "https://api.github.com";
 const RUN_URL = process.env.GITHUB_SERVER_URL && process.env.GITHUB_RUN_ID
@@ -36,7 +42,7 @@ const PENDING = [
   { key: "ownsit", prRepo: "domainsproject/register", prNum: 283, domain: "krisnasproject.owns.it.com", pagesRepo: "krisnas-owns-it-com" },
   { key: "isaceo", prRepo: "HisokaLabs/open-subdomains", prNum: 55, domain: "krisnasproject.is-a.ceo", pagesRepo: "krisnas-is-a-ceo" },
   { key: "creepers", prRepo: "creepersbs/register", prNum: 191, domain: "krisnasproject.creepers.sbs", pagesRepo: "krisnas-creepers-sbs" },
-  { key: "omnexlab", prRepo: "intuinode/omnexlab-registry", prNum: 4, domain: DOMAIN, pagesRepo: REPO, dnsOnly: true },
+  { key: "omnexlab", prRepo: "intuinode/omnexlab-registry", prNum: 4, domain: DOMAIN, pagesRepo: DOMAIN_REPO, dnsOnly: true },
 ];
 
 const notes = [];
@@ -69,17 +75,6 @@ function getText(url, timeoutMs = 15000) {
   });
 }
 
-async function checkUrl(url, marker) {
-  try {
-    const res = await getText(url);
-    const text = await res.text();
-    const ok = res.status === 200 && (!marker || marker.test(text));
-    return { url, status: res.status, ok, len: text.length, text };
-  } catch (e) {
-    return { url, status: 0, ok: false, error: String(e?.message || e).slice(0, 120) };
-  }
-}
-
 async function doh(name, type) {
   try {
     const res = await getText(`https://dns.google/resolve?name=${encodeURIComponent(name)}&type=${type}`, 12000);
@@ -90,98 +85,90 @@ async function doh(name, type) {
   }
 }
 
-// ---------------------------------------------------------------- live site
+// ---------------------------------------------------------------- live hub
 async function checkLive() {
-  const pages = [
-    ["/", /BengalAssist/],
-    ["/tools/", /All services|BengalAssist/i],
-    ["/assistant/", /Assistant/i],
-    ["/login/", /Sign in|Welcome back/i],
-    ["/about/", /BengalAssist/i],
-    ["/privacy/", /Privacy/i],
-    ["/terms/", /Terms/i],
-    ["/contact/", /Contact/i],
-    ["/manifest.webmanifest", /BengalAssist/],
-    ["/sw.js", /fetch/],
-    ["/sitemap.xml", /<urlset/],
-    ["/images/owner-portrait.svg", /svg/],
+  const checks = [
+    { name: "custom domain", url: SITE + "/", markers: [/<title>Krishna's Projects<\/title>/, /OmniChat/, /SyncBeat/] },
+    { name: "krisnasproject project site", url: PROJECT_URL, markers: [/<title>Krishna's Projects<\/title>/, /OmniChat/] },
+    { name: "krisnas-omnexlab project site", url: DOMAIN_REPO_URL, markers: [/<title>Krishna's Projects<\/title>/] },
   ];
-  const results = await Promise.all(pages.map(([p, marker]) => checkUrl(SITE + p, marker)));
-  const failures = results.filter((r) => !r.ok).map((r) => `${r.url.replace(SITE, "")} -> ${r.status}${r.error ? " " + r.error : ""}`);
-
-  // 404 handling
-  const notFound = await getText(SITE + "/__cloud-runner-missing-page__/").catch(() => null);
-  if (!notFound || notFound.status !== 404) failures.push(`404 page -> ${notFound ? notFound.status : "request failed"}`);
-
-  // 21 modules discovered from /tools/
-  const toolsHtml = results.find((r) => r.url === SITE + "/tools/")?.text || "";
-  const slugs = [...new Set([...toolsHtml.matchAll(/\/tools\/([a-z0-9-]+)\//g)].map((m) => m[1]))].sort();
-  if (slugs.length !== 21) failures.push(`/tools/ lists ${slugs.length} modules (expected 21)`);
-  const modResults = await Promise.all(slugs.map((s) => checkUrl(`${SITE}/tools/${s}/`, /BengalAssist/)));
-  for (const r of modResults) if (!r.ok) failures.push(`${r.url.replace(SITE, "")} -> ${r.status}`);
-
-  // static assets referenced by the home page
-  const homeHtml = results.find((r) => r.url === SITE + "/")?.text || "";
-  const assets = [...new Set([...homeHtml.matchAll(/\/_next\/static\/[A-Za-z0-9_./-]+\.(?:js|css)/g)].map((m) => m[0]))].slice(0, 6);
-  const assetResults = await Promise.all(assets.map((a) => getText(SITE + a).then((r) => ({ a, status: r.status })).catch(() => ({ a, status: 0 }))));
-  for (const r of assetResults) if (r.status !== 200) failures.push(`asset ${r.a} -> ${r.status}`);
-
-  return {
-    ok: failures.length === 0,
-    checkedPages: results.length,
-    moduleCount: slugs.length,
-    checkedAssets: assetResults.length,
-    failures,
-  };
+  const rows = [];
+  const failures = [];
+  for (const c of checks) {
+    try {
+      const res = await getText(c.url);
+      const html = await res.text();
+      const missing = c.markers.filter((m) => !m.test(html)).length;
+      const ok = res.status === 200 && missing === 0;
+      rows.push({ name: c.name, url: c.url, status: res.status, ok });
+      if (!ok) failures.push(`${c.name} (${c.url}) -> HTTP ${res.status}${missing ? ", hub markers missing" : ""}`);
+    } catch (e) {
+      rows.push({ name: c.name, url: c.url, status: 0, ok: false });
+      failures.push(`${c.name} (${c.url}) -> ${String(e?.message || e).slice(0, 100)}`);
+    }
+  }
+  return { ok: failures.length === 0, checked: rows.length, rows, failures };
 }
 
 // ------------------------------------------------------------- pages config
 async function checkPages() {
-  const info = { domain: DOMAIN, ok: false, changes: [] };
-  let p = await api(`/repos/${OWNER}/${REPO}/pages`);
-  if (!p.ok) {
-    info.error = `GET pages -> ${p.status}`;
-    return info;
-  }
-  info.buildType = p.body.build_type;
-  info.cname = p.body.cname;
-  info.httpsEnforced = p.body.https_enforced;
-  info.status = p.body.status;
+  const info = { domain: DOMAIN, ok: false };
+  const proj = await api(`/repos/${OWNER}/${REPO}/pages`);
+  const dom = await api(`/repos/${OWNER}/${DOMAIN_REPO}/pages`);
 
-  // Ensure custom domain (only needed if it drifted away).
-  if (p.body.cname !== DOMAIN) {
-    const put = await api(`/repos/${OWNER}/${REPO}/pages`, { method: "PUT", body: JSON.stringify({ cname: DOMAIN }) });
+  if (!proj.ok) notes.push(`GET ${REPO} Pages -> ${proj.status} ${proj.body?.message || ""}`.trim());
+  if (!dom.ok) notes.push(`GET ${DOMAIN_REPO} Pages -> ${dom.status} ${dom.body?.message || ""}`.trim());
+
+  // Restore protections (only if settings drifted away from the hub layout).
+  if (dom.ok && dom.body.cname !== DOMAIN) {
+    const put = await api(`/repos/${OWNER}/${DOMAIN_REPO}/pages`, { method: "PUT", body: JSON.stringify({ cname: DOMAIN }) });
     if (put.ok) {
-      actions.push(`Restored custom domain ${DOMAIN} on ${REPO}`);
-      info.cname = DOMAIN;
+      actions.push(`Restored custom domain ${DOMAIN} on ${DOMAIN_REPO} (original hub)`);
+      dom.body.cname = DOMAIN;
     } else {
-      notes.push(`Could not restore custom domain yet: ${put.status} ${put.body?.message || ""}`);
+      notes.push(`Could not restore custom domain on ${DOMAIN_REPO}: ${put.status} ${put.body?.message || ""}`.trim());
+    }
+  }
+  if (proj.ok && proj.body.cname) {
+    const put = await api(`/repos/${OWNER}/${REPO}/pages`, { method: "PUT", body: JSON.stringify({ cname: null }) });
+    if (put.ok) {
+      actions.push(`Cleared custom domain from ${REPO} (hub domain belongs to ${DOMAIN_REPO})`);
+      proj.body.cname = null;
+    } else {
+      notes.push(`Could not clear custom domain from ${REPO}: ${put.status} ${put.body?.message || ""}`.trim());
+    }
+  }
+  if (proj.ok && proj.body.build_type !== "legacy") {
+    const put = await api(`/repos/${OWNER}/${REPO}/pages`, {
+      method: "PUT",
+      body: JSON.stringify({ build_type: "legacy", source: { branch: "main", path: "/" } }),
+    });
+    if (put.ok) {
+      actions.push(`Set ${REPO} Pages back to legacy so it serves the root index.html hub`);
+      proj.body.build_type = "legacy";
+    } else {
+      notes.push(`Could not set ${REPO} Pages to legacy: ${put.status} ${put.body?.message || ""}`.trim());
     }
   }
 
-  // Enable HTTPS enforcement once GitHub has issued the certificate.
-  if (!p.body.https_enforced) {
-    const put = await api(`/repos/${OWNER}/${REPO}/pages`, { method: "PUT", body: JSON.stringify({ https_enforced: true }) });
-    if (put.ok) {
-      actions.push("Enabled HTTPS enforcement for the custom domain");
-      info.httpsEnforced = true;
-    } else {
-      info.httpsPending = put.body?.message || `HTTP ${put.status}`;
-    }
-  }
-
-  // Latest deploy workflow result.
-  const runs = await api(`/repos/${OWNER}/${REPO}/actions/workflows/deploy.yml/runs?per_page=1`);
-  if (runs.ok && runs.body?.workflow_runs?.length) {
-    const r = runs.body.workflow_runs[0];
-    info.lastDeploy = { status: r.status, conclusion: r.conclusion, updatedAt: r.updated_at, url: r.html_url };
-  }
+  info.project = proj.ok
+    ? { url: proj.body.html_url, status: proj.body.status, buildType: proj.body.build_type, cname: proj.body.cname || null, httpsEnforced: proj.body.https_enforced }
+    : null;
+  info.domainRepo = dom.ok
+    ? { url: dom.body.html_url, status: dom.body.status, buildType: dom.body.build_type, cname: dom.body.cname || null, httpsEnforced: dom.body.https_enforced }
+    : null;
 
   const a = await doh(DOMAIN, "A");
   const cname = await doh(DOMAIN, "CNAME");
   info.dns = { a: a.length > 0, cname: cname.some((x) => /royk6376-eng\.github\.io/i.test(x.data || "")) };
 
-  info.ok = info.cname === DOMAIN && info.buildType === "workflow" && !info.dns.error;
+  info.ok = Boolean(
+    info.project &&
+    info.domainRepo &&
+    info.project.buildType === "legacy" &&
+    !info.project.cname &&
+    info.domainRepo.cname === DOMAIN
+  );
   return info;
 }
 
@@ -200,12 +187,8 @@ async function checkPending() {
     const a = await doh(x.domain, "A");
     row.cnameOk = cname.some((z) => /royk6376-eng\.github\.io/i.test(z.data || ""));
     row.aRecord = a.length > 0;
-    if (x.pagesRepo === REPO) {
-      row.pagesCname = DOMAIN;
-    } else {
-      const pg = await api(`/repos/${OWNER}/${x.pagesRepo}/pages`);
-      row.pagesCname = pg.ok ? pg.body.cname || "" : "";
-    }
+    const pg = await api(`/repos/${OWNER}/${x.pagesRepo}/pages`);
+    row.pagesCname = pg.ok ? pg.body.cname || "" : "";
     const live = await getText(`https://${x.domain}/`).then((r) => r.status).catch(() => 0);
     row.http = live;
     row.live = live >= 200 && live < 400;
@@ -230,7 +213,7 @@ async function checkBlockers() {
   }
   const portrait = await api(`/repos/${OWNER}/${REPO}/contents/public/images/owner-portrait.png`);
   out.portraitPresent = portrait.ok;
-  for (const [name, path] of [["schema", "supabase/schema.sql"], ["aiFunction", "supabase/functions/ai/index.ts"], ["deployWorkflow", ".github/workflows/deploy.yml"]]) {
+  for (const [name, path] of [["schema", "supabase/schema.sql"], ["aiFunction", "supabase/functions/ai/index.ts"], ["hubIndex", "index.html"]]) {
     const r = await api(`/repos/${OWNER}/${REPO}/contents/${path}`);
     out.supabaseFiles[name] = r.ok;
   }
@@ -246,14 +229,19 @@ function renderMarkdown(s) {
   L.push("");
   L.push(`**Overall: ${s.overall}**`);
   L.push("");
-  L.push(`### 1. Live site — BengalAssist (${SITE})`);
-  L.push(s.live.ok ? `- ✅ All ${s.live.checkedPages} pages, ${s.live.moduleCount} module routes, 404 page and ${s.live.checkedAssets} sampled assets respond correctly.` : `- ❌ ${s.live.failures.length} failure(s):`);
-  for (const f of s.live.failures) L.push(`  - ${f}`);
+  L.push(`### 1. Live site — Krishna's Projects hub`);
+  if (s.live.ok) {
+    L.push(`- ✅ Hub verified on the custom domain and both GitHub Pages project URLs (${s.live.checked}/${s.live.checked} checks).`);
+  } else {
+    L.push(`- ❌ ${s.live.failures.length} failure(s):`);
+    for (const f of s.live.failures) L.push(`  - ${f}`);
+  }
+  for (const r of s.live.rows) L.push(`  - ${r.ok ? "✅" : "❌"} ${r.name}: ${r.url} (HTTP ${r.status || "—"})`);
   L.push("");
-  L.push(`### 2. GitHub Pages & custom domain`);
-  L.push(`- build type: \`${s.pages.buildType}\` · cname: \`${s.pages.cname || "(none)"}\` · https enforced: \`${s.pages.httpsEnforced}\``);
-  L.push(`- DNS: ${s.pages.dns}${s.pages.httpsPending ? ` · HTTPS enforcement pending: ${s.pages.httpsPending}` : ""}`);
-  if (s.pages.lastDeploy) L.push(`- last deploy workflow: ${s.pages.lastDeploy.conclusion || s.pages.lastDeploy.status} (${s.pages.lastDeploy.updatedAt})`);
+  L.push(`### 2. GitHub Pages layout (restored original hub)`);
+  if (s.pages.project) L.push(`- \`${REPO}\`: build type \`${s.pages.project.buildType}\` · cname \`${s.pages.project.cname || "(none)"}\` · status \`${s.pages.project.status}\``);
+  if (s.pages.domainRepo) L.push(`- \`${DOMAIN_REPO}\`: build type \`${s.pages.domainRepo.buildType}\` · cname \`${s.pages.domainRepo.cname || "(none)"}\` · https enforced \`${s.pages.domainRepo.httpsEnforced}\``);
+  L.push(`- DNS for ${DOMAIN}: ${s.pages.dns.a || s.pages.dns.cname ? `${s.pages.dns.a ? "A record present" : "CNAME ok"}` : "not found"}`);
   L.push("");
   L.push(`### 3. Free subdomains`);
   L.push(`| Key | Domain | Request | State | DNS | Site |`);
@@ -262,22 +250,22 @@ function renderMarkdown(s) {
     L.push(`| ${r.key} | ${r.domain} | ${r.pr} | ${r.prState} | A:${r.aRecord ? "yes" : "no"} CNAME:${r.cnameOk ? "yes" : "no"} | ${r.http || "—"} ${r.live ? "✅" : ""} |`);
   }
   L.push("");
-  L.push(`### 4. Waiting on owner action`);
+  L.push(`### 4. BengalAssist code (preserved in repo, NOT currently deployed over the hub)`);
   const vars = s.blockers.supabaseVars;
   const supaReady = vars.NEXT_PUBLIC_SUPABASE_URL && vars.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  L.push(`- [${supaReady ? "x" : " "}] Supabase project + Actions variables (URL + anon key) — ${supaReady ? "configured" : "not configured; site runs in demo mode"}${s.blockers.varsError ? ` (could not read variables: ${s.blockers.varsError})` : ""}`);
-  L.push(`- [${s.blockers.portraitPresent ? "x" : " "}] Founder portrait at \`public/images/owner-portrait.png\` — ${s.blockers.portraitPresent ? "present" : "not present; placeholder is shown"}`);
-  L.push(`- [${s.blockers.supabaseFiles.schema && s.blockers.supabaseFiles.aiFunction ? "x" : " "}] Supabase schema + \`ai\` Edge Function code committed (ready to deploy once Supabase is connected)`);
+  L.push(`- [${supaReady ? "x" : " "}] Supabase project + Actions variables (URL + anon key) — ${supaReady ? "configured" : "not configured; BengalAssist runs in demo mode when hosted"}${s.blockers.varsError ? ` (could not read variables: ${s.blockers.varsError})` : ""}`);
+  L.push(`- [${s.blockers.portraitPresent ? "x" : " "}] Founder portrait at \`public/images/owner-portrait.png\` — ${s.blockers.portraitPresent ? "present" : "not present; placeholder is used"}`);
+  L.push(`- [${s.blockers.supabaseFiles.schema && s.blockers.supabaseFiles.aiFunction ? "x" : " "}] Supabase schema + \`ai\` Edge Function source committed (ready if BengalAssist is hosted elsewhere)`);
+  L.push(`- Hosting BengalAssist in future: use its own repo/domain or project-site basePath; never redeploy it over ${DOMAIN}.`);
   L.push("");
   L.push(`### 5. What runs automatically`);
-  L.push(`- **Domain watch** — every 20 min: checks pending free-subdomain PRs/DNS and attaches approved domains to their krisnas-* Pages repo.`);
-  L.push(`- **Cloud runner** (this workflow) — every 30 min: re-checks the live site, converges Pages settings (custom domain, HTTPS when the certificate exists), refreshes this issue and artifacts.`);
-  L.push(`- **Deploy BengalAssist** — builds and publishes the static export on every push to \`main\`.`);
+  L.push(`- **Domain watch** — every 20 min: checks pending free-subdomain PRs/DNS and attaches approved domains to their krisnas-* Pages repo (omnexlab entry targets \`${DOMAIN_REPO}\`, the original hub).`);
+  L.push(`- **Cloud runner** (this workflow) — every 30 min: re-verifies the hub, restores the hub's Pages layout if it drifts, refreshes this issue and the status artifact.`);
+  L.push(`- **Deploy BengalAssist** — manual-only workflow_dispatch; does not run on push and never auto-overwrites the hub.`);
   L.push("");
   L.push(`### Resume notes for the next Cloud Run`);
-  L.push(`- Site source: \`royk6376-eng/krisnasproject\` (\`next.config.ts\` static export, \`app/\`, \`components/\`, \`lib/\`).`);
-  L.push(`- Remaining owner-gated work: connect Supabase (repo Variables), deploy \`supabase/functions/ai\`, run \`supabase/schema.sql\`, promote owner to admin; add founder portrait.`);
-  L.push(`- Deploy/ops guide: \`docs/DEPLOYMENT.md\`. Progress tracker: \`docs/STATUS.md\`.`);
+  L.push(`- Hub page: \`index.html\` in \`${REPO}\`, mirrored in \`${DOMAIN_REPO}\`; custom domain \`${DOMAIN}\` is served by \`${DOMAIN_REPO}\` (legacy Pages).`);
+  L.push(`- BengalAssist source: \`app/\`, \`components/\`, \`lib/\`, \`supabase/\`; status notes in \`docs/STATUS.md\`, ops guide in \`docs/DEPLOYMENT.md\`.`);
   if (s.actions.length) {
     L.push("");
     L.push(`### Changes made by this run`);
@@ -293,16 +281,12 @@ function renderMarkdown(s) {
 
 async function saveIssue(md) {
   if (!TOKEN) return null;
-  // Ensure label exists (ignore "already exists").
-  if (!issueState.labelReady) {
-    const lbl = await api(`/repos/${OWNER}/${REPO}/labels/${LABEL}`);
-    if (!lbl.ok) {
-      await api(`/repos/${OWNER}/${REPO}/labels`, {
-        method: "POST",
-        body: JSON.stringify({ name: LABEL, color: "1d76db", description: "Cloud Runner progress and live status" }),
-      });
-    }
-    issueState.labelReady = true;
+  const lbl = await api(`/repos/${OWNER}/${REPO}/labels/${LABEL}`);
+  if (!lbl.ok) {
+    await api(`/repos/${OWNER}/${REPO}/labels`, {
+      method: "POST",
+      body: JSON.stringify({ name: LABEL, color: "1d76db", description: "Cloud Runner progress and live status" }),
+    });
   }
   const list = await api(`/repos/${OWNER}/${REPO}/issues?labels=${LABEL}&state=all&per_page=30`);
   let issue = null;
@@ -319,7 +303,6 @@ async function saveIssue(md) {
   });
   return created.ok ? created.body.number : null;
 }
-const issueState = { labelReady: false };
 
 // --------------------------------------------------------------------- main
 async function main() {
@@ -328,35 +311,18 @@ async function main() {
   const pending = await checkPending();
   const blockers = await checkBlockers();
 
-  // Merge notes/actions produced inside checkPages.
   const state = {
     updatedAt: new Date().toISOString(),
     runUrl: RUN_URL,
     sha: process.env.GITHUB_SHA || "",
-    overall: live.ok && pages.ok ? "LIVE — no automatic action needed" : live.ok ? "LIVE — Pages settings need attention" : "ATTENTION — live site checks failing",
+    overall: live.ok && pages.ok ? "LIVE — original Krishna's Projects hub verified" : live.ok ? "ATTENTION — Pages layout differs from the restored hub setup" : "ATTENTION — live hub checks failing",
     live,
-    pages: {
-      buildType: pages.buildType,
-      cname: pages.cname,
-      httpsEnforced: pages.httpsEnforced,
-      httpsPending: pages.httpsPending,
-      status: pages.status,
-      dns: pages.dns ? (pages.dns.a ? "A present" : pages.dns.cname ? "CNAME ok" : "not found") : "unknown",
-      lastDeploy: pages.lastDeploy,
-      error: pages.error,
-    },
+    pages,
     pending,
     blockers,
     actions: [...actions],
     notes: [...notes],
   };
-
-  // Recompute overall after convergence.
-  state.overall = live.ok && pages.cname === DOMAIN && pages.buildType === "workflow" && pages.httpsEnforced
-    ? "LIVE — no automatic action needed"
-    : live.ok
-      ? "LIVE — Pages settings need attention (HTTPS or build type)"
-      : "ATTENTION — live site checks failing";
 
   const md = renderMarkdown(state);
   const issueNumber = await saveIssue(md).catch((e) => { notes.push("Issue update failed: " + String(e?.message || e)); return null; });

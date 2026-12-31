@@ -1,5 +1,11 @@
 # BengalAssist — Deployment & Operations Guide
 
+> **Important (2026-12-31):** Do **not** deploy this app to
+> `krisnasproject.omnexlab.site`. That domain serves the original “Krishna's
+> Projects” hub (legacy Pages on `krisnas-omnexlab`). BengalAssist is preserved in
+> this repo but currently not hosted; if hosting resumes, use a separate repo and
+> domain/subpath instead of overwriting the hub. See `docs/STATUS.md`.
+
 This document covers everything needed to run BengalAssist in production
 without the developer's phone: GitHub Pages hosting, the custom domain, the
 optional Supabase backend, the AI Edge Function, admin setup and verification.

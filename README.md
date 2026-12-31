@@ -4,10 +4,11 @@
 (Bengali · Hindi · English) platform with 21 integrated modules for everyday
 life in India, starting with West Bengal.
 
-- Live site: **https://krisnasproject.omnexlab.site**
-- GitHub mirror: https://royk6376-eng.github.io/krisnasproject/
-- Hosted on GitHub Pages (static export) — works even when the developer's
-  phone is off.
+> **Hosting note (2026-12-31):** `https://krisnasproject.omnexlab.site` is the
+> original “Krishna's Projects” hub (legacy Pages from `krisnas-omnexlab`).
+> BengalAssist source is preserved in this repo but is **not currently deployed**
+> there; `deploy.yml` is manual-only. To host it, use its own repo/domain (or a
+> subpath with `basePath`) — never overwrite the hub domain.
 - Optional Supabase backend (Postgres + Auth + RLS + Edge Function) turns on
   automatically when `NEXT_PUBLIC_SUPABASE_URL` and
   `NEXT_PUBLIC_SUPABASE_ANON_KEY` are provided at build time. Without them the

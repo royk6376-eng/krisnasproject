@@ -2,8 +2,10 @@ name: Cloud runner
 
 # Runs entirely in GitHub's cloud so KrisnasProject checks and follow-ups keep
 # going even when the owner's phone / Termux is offline.
-#  - verifies the live BengalAssist site and all 21 module routes
-#  - converges Pages settings for krisnasproject.omnexlab.site (cname, HTTPS)
+#  - verifies the live "Krishna's Projects" hub on krisnasproject.omnexlab.site
+#    and on the GitHub Pages project URLs
+#  - guards the restored Pages layout (krisnasproject = legacy hub without a
+#    custom domain, krisnas-omnexlab = legacy hub holding the custom domain)
 #  - reports pending free-subdomain registrations and owner-gated blockers
 #  - saves the latest state to the "Cloud Runner — KrisnasProject status" issue
 #    (label: cloud-runner), the job summary and an artifact, so any later
