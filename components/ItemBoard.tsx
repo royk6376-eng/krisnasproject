@@ -165,8 +165,18 @@ export function ItemBoard({
     }
   }
 
+  // Statuses that mean "done" across the generic boards. Each board can name
+  // its done state differently (resolved / closed / matched / returned ...),
+  // so pick the first matching option from that board's own statusOptions.
+  function isDoneStatus(v: string): boolean {
+    return ["resolved", "closed", "completed", "served", "approved", "verified", "donated"].includes(v);
+  }
+
   async function onToggleStatus(it: Item) {
-    const next = it.status === "resolved" || it.status === "closed" ? "open" : "resolved";
+    const closedOpt = statusOptions?.find((s) => isDoneStatus(s.value));
+    const openOpt = statusOptions?.find((s) => s.value === "open" || s.value === "pending");
+    const isDone = closedOpt ? it.status === closedOpt.value : isDoneStatus(it.status);
+    const next = isDone ? openOpt?.value || "open" : closedOpt?.value || "resolved";
     try {
       await updateItem(it.id, { status: next });
       await refresh();
@@ -407,7 +417,7 @@ export function ItemBoard({
                   )}
                   {mine && statusOptions && (
                     <button onClick={() => onToggleStatus(it)} className={cn(btnGhost, "px-3 py-1.5 text-xs")}>
-                      {it.status === "resolved" || it.status === "closed" ? (
+                      {isDoneStatus(it.status) ? (
                         <>
                           <RotateCcw className="h-3.5 w-3.5" /> {t("module_mark_open")}
                         </>
