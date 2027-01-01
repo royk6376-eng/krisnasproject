@@ -51,3 +51,24 @@ without the owner's phone. Live automated status is kept in the GitHub issue
 - Hub file: root `index.html` (same content in `krisnas-omnexlab`).
 - Do not change the custom domain back to `krisnasproject` unless the hub is moved
   elsewhere intentionally.
+
+## AI Chat → PDF service (started 2027-01-01, in progress)
+
+Owner request: add a saveai.net-style service to the live hub — paste an AI
+conversation share link, get a clean PDF with **no watermark** (any AI chat).
+
+Status: IN PROGRESS. Being built statically under `ai-chat-pdf/` in
+`krisnas-omnexlab` (live domain) and mirrored in `krisnasproject`.
+- Links are fetched through the public reader `https://r.jina.ai/` (CORS-friendly,
+  supports GET; `x-return-format: text|html|markdown` verified working).
+- ChatGPT: `https://chatgpt.com/backend-api/share/<id>` JSON (via jina text).
+- Claude: `https://claude.ai/api/chat_snapshots/<id>?rendering_mode=messages&render_all_tools=true`.
+- Gemini: share page rendered HTML (`share-turn-viewer` / `.markdown` blocks).
+- Grok: share page rendered HTML (`[message-bubble]`, `h2` role, `[data-bubble-text]`, `[data-response-markdown]`).
+- DeepSeek / Perplexity / Qwen / Copilot: generic rendered-markdown fallback.
+- Manual paste mode always works (speaker markers like `You:` / `Assistant:`).
+- PDF: client-side html2pdf.js (jsPDF + html2canvas), no watermark, all local.
+- Tests: Node unit tests for parsers + Playwright E2E (link flow via mocked
+  r.jina.ai responses, text flow, real PDF download check).
+- Monitoring: extend Cloud Runner to monitor hub + `/ai-chat-pdf/` + other live
+  sites with response times, alert on failure (workflow fails -> GitHub notice).
