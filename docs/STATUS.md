@@ -1,6 +1,6 @@
 # KrisnasProject — progress status
 
-Last updated: 2026-12-31 (UTC)
+Last updated: 2027-01-01 (UTC)
 
 This file is the in-repo progress record so any new session or Cloud Run can resume
 without the owner's phone. Live automated status is kept in the GitHub issue
@@ -42,33 +42,71 @@ without the owner's phone. Live automated status is kept in the GitHub issue
 | Workflow | Schedule | What it does |
 | --- | --- | --- |
 | Domain watch | every 20 min | finalizes merged free-subdomain PRs on their `krisnas-*` repos; omnexlab entry targets `krisnas-omnexlab` |
-| Cloud runner | every 30 min + dispatch | verifies the hub, guards restored Pages layout, reports pending domains/blockers, updates issue #1 + artifact |
+| Cloud runner | every 30 min + dispatch | verifies the hub, **monitors every live service + dependency (HTTP, response time, retries; fails the run = GitHub alert on outage)**, guards restored Pages layout, reports pending domains/blockers, updates issue #1 + artifact |
+| AI Chat → PDF CI (`krisnas-omnexlab`) | push + every 4 h + dispatch | parser unit tests, Playwright E2E of all flows with real PDF downloads, then the same E2E on the deployed `/ai-chat-pdf/` |
 | Deploy BengalAssist | manual `workflow_dispatch` only | builds/publishes `out/` only if explicitly run |
+
+### Monitored endpoints (Cloud Runner, every 30 min)
+
+Critical (a failure fails the workflow run → GitHub notification):
+
+- `https://krisnasproject.omnexlab.site/` and both GitHub Pages project URLs (hub)
+- `https://krisnasproject.omnexlab.site/ai-chat-pdf/` + `app.js`, `parse.js`, `dom-parse.js`
+- `/ai-chat-pdf/` on `royk6376-eng.github.io/krisnasproject/` and `/krisnas-omnexlab/`
+- OmniChat — `https://royk6376-eng.github.io/omnichat/`
+- SyncBeat — `https://krishnasproject.vercel.app/`
+
+Dependencies (a failure marks the status `DEGRADED`):
+
+- jsDelivr: `marked@15.0.12`, `dompurify@3.2.4`, `html2pdf.js@0.10.2`
+- public reader `https://r.jina.ai/` (probed by reading the hub)
+
+Each endpoint is retried up to 3 times before a failure is reported; responses
+slower than 5 s are flagged `⚠️ slow`. Results (status, ms, attempts) are saved
+in `cloud-runner-status.json`, the artifact, and section 2 of the status issue.
 
 ## Resume pointers
 
 - Read the `cloud-runner` issue, then this file and `docs/DEPLOYMENT.md`.
 - Hub file: root `index.html` (same content in `krisnas-omnexlab`).
+- AI Chat → PDF service: `ai-chat-pdf/` in `krisnas-omnexlab` (CI lives there) and
+  mirrored in `krisnasproject`; keep both copies identical when editing.
 - Do not change the custom domain back to `krisnasproject` unless the hub is moved
   elsewhere intentionally.
 
-## AI Chat → PDF service (started 2027-01-01, in progress)
+## AI Chat → PDF service (2027-01-01, DONE)
 
 Owner request: add a saveai.net-style service to the live hub — paste an AI
 conversation share link, get a clean PDF with **no watermark** (any AI chat).
 
-Status: IN PROGRESS. Being built statically under `ai-chat-pdf/` in
-`krisnas-omnexlab` (live domain) and mirrored in `krisnasproject`.
-- Links are fetched through the public reader `https://r.jina.ai/` (CORS-friendly,
-  supports GET; `x-return-format: text|html|markdown` verified working).
-- ChatGPT: `https://chatgpt.com/backend-api/share/<id>` JSON (via jina text).
-- Claude: `https://claude.ai/api/chat_snapshots/<id>?rendering_mode=messages&render_all_tools=true`.
-- Gemini: share page rendered HTML (`share-turn-viewer` / `.markdown` blocks).
-- Grok: share page rendered HTML (`[message-bubble]`, `h2` role, `[data-bubble-text]`, `[data-response-markdown]`).
-- DeepSeek / Perplexity / Qwen / Copilot: generic rendered-markdown fallback.
-- Manual paste mode always works (speaker markers like `You:` / `Assistant:`).
-- PDF: client-side html2pdf.js (jsPDF + html2canvas), no watermark, all local.
-- Tests: Node unit tests for parsers + Playwright E2E (link flow via mocked
-  r.jina.ai responses, text flow, real PDF download check).
-- Monitoring: extend Cloud Runner to monitor hub + `/ai-chat-pdf/` + other live
-  sites with response times, alert on failure (workflow fails -> GitHub notice).
+Status: DEPLOYED — a service page inside the hub at
+`https://krisnasproject.omnexlab.site/ai-chat-pdf/` (hub card “AI Chat → PDF”),
+source in `ai-chat-pdf/` of both `krisnas-omnexlab` and `krisnasproject`.
+
+- Static, browser-only: no account, no watermark, PDF built locally with
+  html2pdf.js (jsPDF + html2canvas). Optional page numbers (off by default);
+  Print → Save as PDF fallback.
+- Share-link mode fetches through the public reader `https://r.jina.ai/`
+  (`x-return-format: text|html|markdown`, CORS verified):
+  - ChatGPT: `https://chatgpt.com/backend-api/share/<id>` JSON → `parseChatGPTShare`
+  - Claude: `https://claude.ai/api/chat_snapshots/<id>?rendering_mode=messages&render_all_tools=true` → `parseClaudeSnapshot`
+  - Gemini: rendered share page HTML → `parseGeminiShareHtml` (`share-turn-viewer`, `.query-text-line`, `.markdown.markdown-main-panel`)
+  - Grok: rendered share page HTML → `parseGrokShareHtml` (`[data-message-bubble]`, `[data-bubble-text]`, `[data-response-markdown]`)
+  - DeepSeek / Perplexity / Qwen / Copilot / any other public link:
+    rendered-markdown `parseConversationText` or single clean document.
+- Reader JSON can carry raw control characters inside strings → `repairJsonControlChars`
+  re-escapes them before `JSON.parse`.
+- Manual-paste mode always works for any AI (speaker markers `You:` / `ChatGPT:` /
+  `User:` / `Assistant:` / `… said …`; plain text becomes a single document).
+- Files: `ai-chat-pdf/index.html`, `app.js`, `parse.js` (pure, Node-testable),
+  `dom-parse.js` (DOMParser for Gemini/Grok), `README.md`, `THIRD-PARTY-NOTICES.md`,
+  `tests/parse.test.mjs` (8 unit tests), `tests/e2e.mjs` (Playwright: mocks
+  r.jina.ai, drives every platform flow + pasted text, downloads real PDFs and
+  checks `%PDF-` / size / pages; `E2E_BASE_URL=…` runs the same against the live site).
+- Real share links verified live (ChatGPT 10 msgs, Claude 2, Gemini 4, Grok 7 —
+  PDFs downloaded, no watermark).
+- CI: `.github/workflows/ai-chat-pdf.yml` in `krisnas-omnexlab` (push, PR,
+  every 4 h, dispatch): unit tests → install Playwright/Chromium → E2E (mocked
+  reader) → wait for Pages → live E2E on the deployed site.
+- Monitoring: Cloud Runner section 2 (see above) covers the service, its assets,
+  dependencies and the other live sites every 30 min.

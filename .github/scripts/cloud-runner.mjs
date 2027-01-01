@@ -8,15 +8,25 @@
 //
 // What it does each run (idempotent, safe to repeat):
 //   1. Verifies the hub on the custom domain and on GitHub Pages project URLs.
-//   2. Guards the restored Pages layout: krisnasproject = legacy hub with no
+//   2. Monitors every live service and its external dependencies with HTTP
+//      status, response time and retries:
+//        - AI Chat → PDF (/ai-chat-pdf/ + app.js/parse.js/dom-parse.js) on the
+//          custom domain and both GitHub Pages project URLs
+//        - OmniChat (royk6376-eng.github.io/omnichat/)
+//        - SyncBeat (krishnasproject.vercel.app)
+//        - jsDelivr files the PDF page loads (marked, DOMPurify, html2pdf.js)
+//        - the public reader r.jina.ai (used for shared AI chat links)
+//   3. Guards the restored Pages layout: krisnasproject = legacy hub with no
 //      custom domain, krisnas-omnexlab = legacy hub holding the custom domain.
-//   3. Reports the status of pending free-subdomain registrations (the
+//   4. Reports the status of pending free-subdomain registrations (the
 //      Domain watch workflow finalizes them when upstream merges + DNS land).
-//   4. Reports owner-gated blockers for the preserved BengalAssist code.
-//   5. Saves the result to a GitHub issue labelled "cloud-runner", the job
+//   5. Reports owner-gated blockers for the preserved BengalAssist code.
+//   6. Saves the result to a GitHub issue labelled "cloud-runner", the job
 //      summary, and an artifact, so the next Cloud Run resumes from this state.
 //
-// Exit code is non-zero only when the live hub check fails.
+// Exit code is non-zero when the live hub check OR a critical monitored
+// service check fails (a failed workflow run notifies the owner). External
+// dependency failures (CDN / reader) are marked DEGRADED in the status.
 
 import fs from "node:fs";
 
@@ -108,6 +118,116 @@ async function checkLive() {
     }
   }
   return { ok: failures.length === 0, checked: rows.length, rows, failures };
+}
+
+// -------------------------------------------------------- service monitoring
+// Critical services must answer HTTP 200 with their markers. "dependency"
+// entries (CDN files, public reader) only mark the status DEGRADED.
+const SLOW_MS = 5000;
+const RETRY_DELAY_MS = 2000;
+const SERVICE_RETRIES = 2;
+
+const SERVICES = [
+  {
+    name: "AI Chat → PDF (custom domain)",
+    url: `${SITE}/ai-chat-pdf/`,
+    markers: [/<title>AI Chat → PDF/, /app\.js/, /ai-chat-pdf|r\.jina\.ai/],
+    level: "critical",
+  },
+  { name: "AI Chat → PDF — app.js", url: `${SITE}/ai-chat-pdf/app.js`, markers: [/downloadPdf/], level: "critical" },
+  { name: "AI Chat → PDF — parse.js", url: `${SITE}/ai-chat-pdf/parse.js`, markers: [/parseChatGPTShare/], level: "critical" },
+  { name: "AI Chat → PDF — dom-parse.js", url: `${SITE}/ai-chat-pdf/dom-parse.js`, markers: [/parseGeminiShareHtml/], level: "critical" },
+  { name: "AI Chat → PDF (krisnasproject Pages)", url: `${PROJECT_URL}ai-chat-pdf/`, markers: [/app\.js/], level: "critical" },
+  { name: "AI Chat → PDF (krisnas-omnexlab Pages)", url: `${DOMAIN_REPO_URL}ai-chat-pdf/`, markers: [/app\.js/], level: "critical" },
+  { name: "OmniChat", url: `https://${OWNER}.github.io/omnichat/`, markers: [/OmniChat/], level: "critical" },
+  { name: "SyncBeat (Vercel)", url: "https://krishnasproject.vercel.app/", markers: [/Beatsync/], level: "critical" },
+  // External dependencies of AI Chat → PDF.
+  {
+    name: "jsDelivr — marked",
+    url: "https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js",
+    markers: [/marked/],
+    level: "dependency",
+  },
+  {
+    name: "jsDelivr — DOMPurify",
+    url: "https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js",
+    markers: [/DOMPurify/],
+    level: "dependency",
+  },
+  {
+    name: "jsDelivr — html2pdf.js",
+    url: "https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js",
+    markers: [/html2pdf/],
+    level: "dependency",
+  },
+  {
+    name: "Public reader r.jina.ai (reads the hub)",
+    url: `https://r.jina.ai/${SITE}/`,
+    headers: { "x-return-format": "text" },
+    markers: [/Krishna's Projects|OmniChat/],
+    level: "dependency",
+  },
+];
+
+async function probe(url, markers, { headers = {}, timeoutMs = 20000, retries = SERVICE_RETRIES } = {}) {
+  let last = { status: 0, ms: 0, missing: markers.map(String), err: "" };
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    const t0 = Date.now();
+    try {
+      const res = await fetch(url, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(timeoutMs),
+        headers: { "User-Agent": "krisnasproject-cloud-runner", ...headers },
+      });
+      const body = await res.text();
+      const ms = Date.now() - t0;
+      const missing = markers.filter((m) => !m.test(body)).map(String);
+      last = { status: res.status, ms, missing, err: "" };
+      if (res.status === 200 && missing.length === 0) return { ok: true, attempts: attempt + 1, ...last };
+    } catch (e) {
+      last = { status: 0, ms: Date.now() - t0, missing: markers.map(String), err: String(e?.message || e).slice(0, 120) };
+    }
+    if (attempt < retries) await new Promise((r) => setTimeout(r, RETRY_DELAY_MS));
+  }
+  return { ok: false, attempts: retries + 1, ...last };
+}
+
+function describeFailure(r) {
+  if (!r.status) return `${r.name} (${r.url}) -> ${r.err || "network error"}`;
+  return `${r.name} (${r.url}) -> HTTP ${r.status}${r.missing.length ? ", markers missing" : ""}`;
+}
+
+async function checkServices() {
+  const rows = [];
+  for (const s of SERVICES) {
+    const r = await probe(s.url, s.markers, { headers: s.headers });
+    rows.push({
+      name: s.name,
+      url: s.url,
+      level: s.level,
+      ok: r.ok,
+      status: r.status,
+      ms: r.ms,
+      attempts: r.attempts,
+      slow: r.ok && r.ms > SLOW_MS,
+      missing: r.missing,
+      err: r.err,
+    });
+  }
+  const critical = rows.filter((r) => r.level === "critical");
+  const deps = rows.filter((r) => r.level !== "critical");
+  const criticalFailed = critical.filter((r) => !r.ok);
+  const depsFailed = deps.filter((r) => !r.ok);
+  return {
+    ok: criticalFailed.length === 0,
+    degraded: depsFailed.length > 0,
+    checked: rows.length,
+    criticalChecked: critical.length,
+    criticalFailed: criticalFailed.map(describeFailure),
+    dependencyFailures: depsFailed.map(describeFailure),
+    slow: rows.filter((r) => r.slow).map((r) => `${r.name} — ${r.ms} ms`),
+    rows,
+  };
 }
 
 // ------------------------------------------------------------- pages config
@@ -238,19 +358,51 @@ function renderMarkdown(s) {
   }
   for (const r of s.live.rows) L.push(`  - ${r.ok ? "✅" : "❌"} ${r.name}: ${r.url} (HTTP ${r.status || "—"})`);
   L.push("");
-  L.push(`### 2. GitHub Pages layout (restored original hub)`);
+  L.push(`### 2. Services & uptime monitor (every 30 min)`);
+  const sv = s.services;
+  const critRows = sv.rows.filter((r) => r.level === "critical");
+  const depRows = sv.rows.filter((r) => r.level !== "critical");
+  L.push(
+    `- Critical services: **${critRows.length - sv.criticalFailed.length}/${critRows.length} up**` +
+      ` · dependencies: **${depRows.length - sv.dependencyFailures.length}/${depRows.length} up**` +
+      ` · slow (> ${SLOW_MS} ms): ${sv.slow.length}`
+  );
+  L.push(`- Monitored endpoints are probed up to ${SERVICE_RETRIES + 1} times before a failure is reported (avoids transient false alarms).`);
+  L.push("");
+  L.push(`| Service | URL | HTTP | Time | Status |`);
+  L.push(`| --- | --- | --- | --- | --- |`);
+  for (const r of sv.rows) {
+    const state = r.ok ? (r.slow ? "⚠️ slow" : r.level === "critical" ? "✅ up" : "✅ dep up") : r.level === "critical" ? "❌ DOWN" : "⚠️ dependency failing";
+    L.push(`| ${r.name} | ${r.url} | ${r.status || "—"} | ${r.ms || "—"} ms | ${state} |`);
+  }
+  if (sv.criticalFailed.length) {
+    L.push("");
+    L.push(`**Service failures:**`);
+    for (const f of sv.criticalFailed) L.push(`- ❌ ${f}`);
+  }
+  if (sv.dependencyFailures.length) {
+    L.push("");
+    L.push(`**Dependency warnings** (PDF link-reading / libraries may be affected; pasted-text mode still works):`);
+    for (const f of sv.dependencyFailures) L.push(`- ⚠️ ${f}`);
+  }
+  if (sv.slow.length) {
+    L.push("");
+    L.push(`**Slow responses:** ${sv.slow.map((x) => `\`${x}\``).join(", ")}`);
+  }
+  L.push("");
+  L.push(`### 3. GitHub Pages layout (restored original hub)`);
   if (s.pages.project) L.push(`- \`${REPO}\`: build type \`${s.pages.project.buildType}\` · cname \`${s.pages.project.cname || "(none)"}\` · status \`${s.pages.project.status}\``);
   if (s.pages.domainRepo) L.push(`- \`${DOMAIN_REPO}\`: build type \`${s.pages.domainRepo.buildType}\` · cname \`${s.pages.domainRepo.cname || "(none)"}\` · https enforced \`${s.pages.domainRepo.httpsEnforced}\``);
   L.push(`- DNS for ${DOMAIN}: ${s.pages.dns.a || s.pages.dns.cname ? `${s.pages.dns.a ? "A record present" : "CNAME ok"}` : "not found"}`);
   L.push("");
-  L.push(`### 3. Free subdomains`);
+  L.push(`### 4. Free subdomains`);
   L.push(`| Key | Domain | Request | State | DNS | Site |`);
   L.push(`| --- | --- | --- | --- | --- | --- |`);
   for (const r of s.pending) {
     L.push(`| ${r.key} | ${r.domain} | ${r.pr} | ${r.prState} | A:${r.aRecord ? "yes" : "no"} CNAME:${r.cnameOk ? "yes" : "no"} | ${r.http || "—"} ${r.live ? "✅" : ""} |`);
   }
   L.push("");
-  L.push(`### 4. BengalAssist code (preserved in repo, NOT currently deployed over the hub)`);
+  L.push(`### 5. BengalAssist code (preserved in repo, NOT currently deployed over the hub)`);
   const vars = s.blockers.supabaseVars;
   const supaReady = vars.NEXT_PUBLIC_SUPABASE_URL && vars.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   L.push(`- [${supaReady ? "x" : " "}] Supabase project + Actions variables (URL + anon key) — ${supaReady ? "configured" : "not configured; BengalAssist runs in demo mode when hosted"}${s.blockers.varsError ? ` (could not read variables: ${s.blockers.varsError})` : ""}`);
@@ -258,13 +410,15 @@ function renderMarkdown(s) {
   L.push(`- [${s.blockers.supabaseFiles.schema && s.blockers.supabaseFiles.aiFunction ? "x" : " "}] Supabase schema + \`ai\` Edge Function source committed (ready if BengalAssist is hosted elsewhere)`);
   L.push(`- Hosting BengalAssist in future: use its own repo/domain or project-site basePath; never redeploy it over ${DOMAIN}.`);
   L.push("");
-  L.push(`### 5. What runs automatically`);
+  L.push(`### 6. What runs automatically`);
   L.push(`- **Domain watch** — every 20 min: checks pending free-subdomain PRs/DNS and attaches approved domains to their krisnas-* Pages repo (omnexlab entry targets \`${DOMAIN_REPO}\`, the original hub).`);
-  L.push(`- **Cloud runner** (this workflow) — every 30 min: re-verifies the hub, restores the hub's Pages layout if it drifts, refreshes this issue and the status artifact.`);
+  L.push(`- **Cloud runner** (this workflow) — every 30 min: re-verifies the hub, **monitors the live services + dependencies above (response times, retries, alerts on failure)**, restores the hub's Pages layout if it drifts, refreshes this issue and the status artifact.`);
+  L.push(`- **AI Chat → PDF CI** (\`${DOMAIN_REPO}/.github/workflows/ai-chat-pdf.yml\`) — on push, every 4 h and on demand: parser unit tests, Playwright E2E of every platform flow with real PDF downloads, then the same E2E against the deployed \`/ai-chat-pdf/\`.`);
   L.push(`- **Deploy BengalAssist** — manual-only workflow_dispatch; does not run on push and never auto-overwrites the hub.`);
   L.push("");
   L.push(`### Resume notes for the next Cloud Run`);
   L.push(`- Hub page: \`index.html\` in \`${REPO}\`, mirrored in \`${DOMAIN_REPO}\`; custom domain \`${DOMAIN}\` is served by \`${DOMAIN_REPO}\` (legacy Pages).`);
+  L.push(`- AI Chat → PDF service: \`ai-chat-pdf/\` (mirrored in both repos), served at \`${SITE}/ai-chat-pdf/\`; parser \`parse.js\` + \`dom-parse.js\`, UI/PDF \`app.js\`/\`index.html\`, tests in \`ai-chat-pdf/tests/\`.`);
   L.push(`- BengalAssist source: \`app/\`, \`components/\`, \`lib/\`, \`supabase/\`; status notes in \`docs/STATUS.md\`, ops guide in \`docs/DEPLOYMENT.md\`.`);
   if (s.actions.length) {
     L.push("");
@@ -307,16 +461,28 @@ async function saveIssue(md) {
 // --------------------------------------------------------------------- main
 async function main() {
   const live = await checkLive();
+  const services = await checkServices();
   const pages = await checkPages();
   const pending = await checkPending();
   const blockers = await checkBlockers();
+
+  const overall = !live.ok
+    ? "ATTENTION — live hub checks failing"
+    : !services.ok
+      ? "ATTENTION — monitored service checks failing"
+      : !pages.ok
+        ? "ATTENTION — Pages layout differs from the restored hub setup"
+        : services.degraded
+          ? "DEGRADED — live, but an external dependency (CDN / reader) is failing"
+          : "LIVE — hub, AI Chat → PDF and all monitored sites healthy";
 
   const state = {
     updatedAt: new Date().toISOString(),
     runUrl: RUN_URL,
     sha: process.env.GITHUB_SHA || "",
-    overall: live.ok && pages.ok ? "LIVE — original Krishna's Projects hub verified" : live.ok ? "ATTENTION — Pages layout differs from the restored hub setup" : "ATTENTION — live hub checks failing",
+    overall,
     live,
+    services,
     pages,
     pending,
     blockers,
@@ -333,7 +499,7 @@ async function main() {
   console.log(md);
   console.log("\nStored cloud-runner-status.json");
 
-  if (!live.ok) process.exitCode = 1;
+  if (!live.ok || !services.ok) process.exitCode = 1;
 }
 
 main().catch((e) => {

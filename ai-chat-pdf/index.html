@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI Chat → PDF — Free AI conversation to PDF, no watermark</title>
+<meta name="description" content="Paste a ChatGPT, Gemini, Claude, Grok, DeepSeek or Perplexity share link and download the conversation as a clean PDF — no watermark, no sign-up, free in your browser. Or paste any AI conversation text." />
+<meta name="theme-color" content="#0a0c14" />
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  [hidden] { display: none !important; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+    min-height: 100vh; color: #e9ecf5;
+    background: radial-gradient(1200px 600px at 15% -10%, #2a2352 0%, transparent 55%),
+                radial-gradient(900px 500px at 100% 0%, #0f3b46 0%, transparent 50%),
+                #0a0c14;
+    padding: 28px 16px 48px;
+  }
+  .wrap { width: 100%; max-width: 900px; margin: 0 auto; }
+  a { color: #9fd7ff; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 30px; }
+  .back { text-decoration: none; color: #a7b0c0; font-size: 14px; }
+  .back:hover { color: #e9ecf5; }
+  .badge { display: inline-block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase;
+    color: #9fd7ff; border: 1px solid #2b4a63; background: #10202b; padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+  header.hero { text-align: center; margin-bottom: 30px; }
+  header.hero h1 { font-size: clamp(34px, 7vw, 54px); line-height: 1.05; letter-spacing: -.02em; margin-top: 16px; }
+  header.hero h1 span { background: linear-gradient(90deg, #7ee7c7, #7aa7ff, #d08bff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header.hero p { margin: 14px auto 0; color: #a7b0c0; font-size: 16px; line-height: 1.6; max-width: 640px; }
+
+  .panel {
+    background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.09);
+    backdrop-filter: blur(8px); border-radius: 18px; padding: 22px;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+  .tab {
+    appearance: none; border: 1px solid #2c3345; background: transparent; color: #a7b0c0;
+    font: inherit; font-size: 14px; font-weight: 600; padding: 9px 16px; border-radius: 10px; cursor: pointer;
+  }
+  .tab.active { background: #e9ecf5; color: #0a0c14; border-color: #e9ecf5; }
+  label.field { display: block; font-size: 13px; color: #c3cbdb; margin-bottom: 8px; font-weight: 600; }
+  input[type="url"], input[type="text"], textarea {
+    width: 100%; font: inherit; color: #e9ecf5; background: #0d1220; border: 1px solid #262f45;
+    border-radius: 12px; padding: 13px 14px; font-size: 15px; outline: none;
+  }
+  input[type="url"]:focus, input[type="text"]:focus, textarea:focus { border-color: #7ee7c7; }
+  textarea { min-height: 200px; resize: vertical; line-height: 1.5; }
+  .hint { margin-top: 10px; color: #8c97ab; font-size: 13px; line-height: 1.55; }
+  .row-actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  button.primary, button.ghost {
+    appearance: none; font: inherit; font-weight: 700; font-size: 14px; border-radius: 10px;
+    padding: 12px 18px; cursor: pointer; border: 1px solid transparent;
+  }
+  button.primary { background: #7ee7c7; color: #08201a; }
+  button.primary:hover { background: #9bf0d8; }
+  button.primary:disabled { opacity: .55; cursor: wait; }
+  button.ghost { background: transparent; color: #e9ecf5; border-color: #2c3345; }
+  button.ghost:hover { border-color: #55607a; }
+  .status { margin-top: 14px; font-size: 14px; line-height: 1.5; color: #c3cbdb; }
+  .status.error { color: #ff9b9b; }
+  .status.ok { color: #8bf0c9; }
+  .status.working::before {
+    content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 8px; vertical-align: -2px;
+    border: 2px solid #55607a; border-top-color: #7ee7c7; border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .service-list { margin-top: 22px; text-align: center; color: #7f8aa0; font-size: 12.5px; line-height: 1.7; }
+  .service-list span { color: #b9c6e0; }
+
+  /* ---------------- result ---------------- */
+  #resultPanel { padding: 16px; background: rgba(255,255,255,.03); }
+  .result-head { display: flex; flex-direction: column; gap: 10px; padding: 6px 6px 16px; }
+  .result-head input#titleInput { font-size: 17px; font-weight: 700; }
+  .meta { color: #8c97ab; font-size: 13px; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .actions .spacer { flex: 1; }
+  .opt { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #a7b0c0; cursor: pointer; }
+
+  .sheet {
+    background: #ffffff; color: #16181d; border-radius: 14px; padding: 34px 38px 38px;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", "Noto Sans", sans-serif;
+    line-height: 1.6; overflow-wrap: anywhere;
+  }
+  .sheet .doc-head { border-bottom: 2px solid #e7e9ee; padding-bottom: 16px; margin-bottom: 8px; }
+  .sheet .doc-head h1 { font-size: 25px; line-height: 1.25; letter-spacing: -.01em; color: #111318; font-weight: 800; }
+  .sheet .doc-meta { margin-top: 7px; font-size: 12px; color: #6a7180; }
+  .sheet .doc-source { margin-top: 3px; font-size: 11.5px; color: #7c8393; word-break: break-all; }
+
+  .sheet .msg { padding: 16px 0 4px; }
+  .sheet .msg + .msg { border-top: 1px solid #eceef2; margin-top: 14px; }
+  .sheet .msg-role { font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; margin-bottom: 7px; }
+  .sheet .msg-user .msg-role { color: #1b5fbe; }
+  .sheet .msg-assistant .msg-role { color: #0c7a58; }
+  .sheet .msg-document .msg-role { color: #5a6474; }
+  .sheet .msg-body { font-size: 14.5px; line-height: 1.62; color: #1d2027; }
+  .sheet .msg-body > :first-child { margin-top: 0; }
+  .sheet .msg-body > :last-child { margin-bottom: 0; }
+  .sheet .msg-body p { margin: 0 0 10px; }
+  .sheet .msg-body h1, .sheet .msg-body h2, .sheet .msg-body h3, .sheet .msg-body h4, .sheet .msg-body h5, .sheet .msg-body h6 {
+    margin: 16px 0 8px; line-height: 1.3; color: #111318; font-weight: 800;
+  }
+  .sheet .msg-body h1 { font-size: 20px; } .sheet .msg-body h2 { font-size: 18px; } .sheet .msg-body h3 { font-size: 16px; }
+  .sheet .msg-body h4, .sheet .msg-body h5, .sheet .msg-body h6 { font-size: 14.5px; }
+  .sheet .msg-body ul, .sheet .msg-body ol { margin: 0 0 10px 22px; }
+  .sheet .msg-body li { margin: 3px 0; }
+  .sheet .msg-body code { font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace; font-size: 12.5px; background: #f1f3f6; padding: 1px 4px; border-radius: 4px; }
+  .sheet .msg-body pre { background: #f4f5f8; border: 1px solid #e2e5eb; border-radius: 8px; padding: 11px 13px; margin: 0 0 11px; overflow: hidden; white-space: pre-wrap; word-break: break-word; }
+  .sheet .msg-body pre code { background: transparent; padding: 0; font-size: 12px; line-height: 1.5; }
+  .sheet .msg-body blockquote { margin: 0 0 11px; padding: 4px 0 4px 12px; border-left: 3px solid #c9ced9; color: #4b5262; }
+  .sheet .msg-body table { border-collapse: collapse; width: 100%; margin: 0 0 11px; font-size: 12.5px; }
+  .sheet .msg-body th, .sheet .msg-body td { border: 1px solid #cfd4de; padding: 5px 7px; text-align: left; vertical-align: top; }
+  .sheet .msg-body th { background: #f3f5f8; font-weight: 700; }
+  .sheet .msg-body a { color: #1b5fbe; text-decoration: underline; }
+  .sheet .msg-body img { max-width: 100%; height: auto; border-radius: 6px; }
+  .sheet .msg-body hr { border: 0; border-top: 1px solid #dfe3ea; margin: 14px 0; }
+
+  footer.page-foot { margin-top: 28px; text-align: center; color: #6f7a90; font-size: 12.5px; line-height: 1.7; }
+  footer.page-foot a { color: #9fd7ff; }
+
+  @media (max-width: 640px) {
+    body { padding: 18px 10px 36px; }
+    .panel { padding: 16px; border-radius: 14px; }
+    .sheet { padding: 22px 18px 24px; border-radius: 10px; }
+    .actions { gap: 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <a class="back" href="../">← Krishna's Projects</a>
+    <span class="badge">Free · No watermark</span>
+  </div>
+
+  <header class="hero">
+    <h1>AI Chat <span>→ PDF</span></h1>
+    <p>Paste a public AI conversation link and download it as a clean PDF — no watermark, no sign-up. Works with ChatGPT, Gemini, Claude, Grok, DeepSeek, Perplexity and more. Everything is generated right in your browser.</p>
+  </header>
+
+  <section class="panel" id="inputPanel" aria-label="Conversation input">
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tabBtnLink" role="tab" aria-selected="true" type="button">Share link</button>
+      <button class="tab" id="tabBtnText" role="tab" aria-selected="false" type="button">Paste conversation</button>
+    </div>
+
+    <div id="paneLink" role="tabpanel">
+      <label class="field" for="urlInput">Conversation share link</label>
+      <input id="urlInput" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+        placeholder="https://chatgpt.com/share/…  ·  gemini.google.com/share/…  ·  claude.ai/share/…" />
+      <div class="row-actions">
+        <button id="convertLinkBtn" class="primary" type="button">Convert link → preview</button>
+      </div>
+      <p class="hint">The conversation must be shared publicly (e.g. ChatGPT “Share” → “Copy link”). Links are read through the public reader <a href="https://r.jina.ai/" target="_blank" rel="noopener">r.jina.ai</a>; nothing is uploaded by us.</p>
+    </div>
+
+    <div id="paneText" role="tabpanel" hidden>
+      <label class="field" for="textInput">Paste the conversation</label>
+      <textarea id="textInput" spellcheck="false"
+        placeholder="You: Explain black holes in simple words&#10;&#10;ChatGPT: A black hole is…"></textarea>
+      <div class="row-actions">
+        <button id="convertTextBtn" class="primary" type="button">Use this text → preview</button>
+      </div>
+      <p class="hint">Separate speakers with lines like “You:”, “ChatGPT:”, “User:”, “Assistant:”, “You said … / Gemini said …” — or just paste raw text and it becomes a clean document. Works for any AI, even copied from a private chat.</p>
+    </div>
+
+    <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+
+    <div class="service-list">
+      Supported share links: <span>ChatGPT · Gemini · Claude · Grok · DeepSeek · Perplexity · Qwen · Copilot</span> and any other public link via the generic reader.
+    </div>
+  </section>
+
+  <section class="panel" id="resultPanel" hidden aria-label="PDF preview">
+    <div class="result-head">
+      <label class="field" for="titleInput" style="margin-bottom:0">Document title (also the PDF file name)</label>
+      <input id="titleInput" type="text" maxlength="160" autocomplete="off" />
+      <div class="meta" id="metaLine"></div>
+      <div class="actions">
+        <button id="downloadBtn" class="primary" type="button">Download PDF</button>
+        <button id="printBtn" class="ghost" type="button">Print</button>
+        <span class="spacer"></span>
+        <label class="opt"><input type="checkbox" id="pageNumbers" /> Page numbers</label>
+        <button id="resetBtn" class="ghost" type="button">New</button>
+      </div>
+    </div>
+
+    <div id="sheet" class="sheet">
+      <header class="doc-head">
+        <h1 id="docTitle"></h1>
+        <div class="doc-meta" id="docMeta"></div>
+        <div class="doc-source" id="docSource"></div>
+      </header>
+      <div id="messages"></div>
+    </div>
+  </section>
+
+  <footer class="page-foot">
+    Free service by <a href="../">Krishna's Projects</a> · No watermark · No account · PDF generated locally in your browser<br />
+    Links are fetched via the public reader r.jina.ai — only share links you are allowed to share.
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js"></script>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
